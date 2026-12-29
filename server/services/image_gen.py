@@ -18,6 +18,8 @@ from typing import Protocol
 
 from PIL import Image, ImageDraw
 
+from ..error_log import log_error
+
 
 @dataclass(frozen=True)
 class GeneratedImage:
@@ -135,8 +137,8 @@ async def generate_many(
         async with sem:
             try:
                 results[key] = await generator.generate(prompt)
-            except Exception:  # noqa: BLE001 - isolate per-prompt failures
-                pass
+            except Exception as exc:  # noqa: BLE001 - isolate per-prompt failures
+                log_error(exc, "image generation failed")
 
     await asyncio.gather(*(_one(k, p) for k, p in prompts.items()))
     return results

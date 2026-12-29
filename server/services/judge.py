@@ -20,6 +20,8 @@ import random
 from dataclasses import dataclass, field
 from typing import Protocol
 
+from ..error_log import log_error
+
 
 @dataclass(frozen=True)
 class Verdict:
@@ -190,7 +192,8 @@ class OpenAIJudge:
             import json
 
             data = json.loads(resp.choices[0].message.content)
-        except Exception:  # noqa: BLE001 - degrade to neutral, never crash a round
+        except Exception as exc:  # noqa: BLE001 - degrade to neutral, never crash a round
+            log_error(exc, "judge request failed")
             return Verdict(50, "(judge unavailable)", {d: 50 for d in _DIMENSIONS})
 
         dims = {d: _clamp(data.get(d)) for d in _DIMENSIONS}

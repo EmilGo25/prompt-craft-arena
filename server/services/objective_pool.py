@@ -23,6 +23,7 @@ import asyncio
 import time
 from collections import deque
 
+from ..error_log import log_error, log_task_failure
 from ..metrics import Metrics
 from .image_gen import GeneratedImage, ImageGenerator
 from .seed_prompts import Difficulty, TargetPromptGenerator
@@ -108,6 +109,7 @@ class ObjectivePool:
         if self._task is None:
             self._closed = False
             self._task = asyncio.create_task(self._run())
+            log_task_failure(self._task, "objective pool worker crashed")
 
     async def stop(self) -> None:
         self._closed = True
@@ -159,7 +161,8 @@ class ObjectivePool:
                 "objective_generation_seconds", elapsed, difficulty=difficulty
             )
             self.metrics.inc("objective_generated_total", difficulty=difficulty)
-        except Exception:  # noqa: BLE001 - one failed draw must not kill the worker
+        except Exception as exc:  # noqa: BLE001 - one failed draw must not kill the worker
+            log_error(exc, "objective pre-generation failed")
             self.metrics.inc("objective_generation_failures_total", difficulty=difficulty)
         finally:
             self._inflight[difficulty] = max(0, self._inflight[difficulty] - 1)

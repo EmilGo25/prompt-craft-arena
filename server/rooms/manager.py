@@ -12,6 +12,7 @@ import string
 import time
 
 from ..config import Settings
+from ..error_log import log_task_failure
 from ..leaderboard import LeaderboardStore
 from ..metrics import Metrics
 from ..services.image_gen import build_image_generator
@@ -100,6 +101,7 @@ class RoomManager:
     def start_sweeper(self) -> None:
         if self._sweeper is None:
             self._sweeper = asyncio.create_task(self._sweep_loop())
+            log_task_failure(self._sweeper, "room sweeper crashed")
 
     async def stop_sweeper(self) -> None:
         if self._sweeper is not None:

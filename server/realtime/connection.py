@@ -11,6 +11,8 @@ from typing import Protocol
 
 from pydantic import BaseModel
 
+from ..error_log import log_error
+
 
 class Connection(Protocol):
     async def send(self, message: BaseModel) -> None:
@@ -25,10 +27,14 @@ class WebSocketConnection:
         self._ws = websocket
 
     async def send(self, message: BaseModel) -> None:
+        data = None
         try:
-            await self._ws.send_text(message.model_dump_json())
-        except Exception:  # noqa: BLE001 - a dead socket is handled on the recv side
-            pass
+            data = message.model_dump_json()
+            await self._ws.send_text(data)
+        except Exception as exc:  # noqa: BLE001 - a dead socket is handled on the recv side
+            # A failed send is expected on disconnect; failing to serialize is not.
+            if data is None:
+                log_error(exc, "failed to serialize a server message")
 
 
 class CollectingConnection:
