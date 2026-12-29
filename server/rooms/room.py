@@ -12,6 +12,7 @@ import math
 import time
 import uuid
 
+from ..error_log import log_error, log_task_failure
 from ..history.summary import (
     GameRecorder,
     GameSummary,
@@ -144,6 +145,7 @@ class Room:
         if self._metrics is not None:
             self._metrics.inc("games_started_total")  # demand signal for pool sizing
         self._game_task = asyncio.create_task(self._run_game())
+        log_task_failure(self._game_task, "game loop crashed")
 
     async def _handle_submit(self, player_id: str, prompt: str, lang: str = "en") -> None:
         rnd = self.state.current_round
@@ -228,8 +230,8 @@ class Room:
                 [(pl.name, pl.score) for pl in ranked],
                 rounds_played=len(self._round_history),
             )
-        except Exception:  # noqa: BLE001 - never let bookkeeping break a game
-            pass
+        except Exception as exc:  # noqa: BLE001 - never let bookkeeping break a game
+            log_error(exc, "failed to save leaderboard", level="fatal")
 
     async def _record_game(self, ranked: list[Player]) -> None:
         if self._recorder is None or not self._round_history:
@@ -256,8 +258,8 @@ class Room:
             return  # nothing to attribute; skip to avoid clutter
         try:
             await self._recorder.record(summary)
-        except Exception:  # noqa: BLE001 - persistence must never break a game
-            pass
+        except Exception as exc:  # noqa: BLE001 - persistence must never break a game
+            log_error(exc, "failed to record game history", level="fatal")
 
     def _snapshot_round(self, round_num: int, rnd: RoundResult) -> RoundSnapshot:
         target = self._images[rnd.target_image_id]
@@ -356,7 +358,8 @@ class Room:
                     verdict.rationale,
                     verdict.dimensions,
                 )
-            except Exception:  # noqa: BLE001 - one bad submission shouldn't sink the round
+            except Exception as exc:  # noqa: BLE001 - one bad submission shouldn't sink the round
+                log_error(exc, "failed to generate or score a submission")
                 submission.breakdown = compose_score(
                     0, submission.submit_fraction, "(could not generate or score this image)", {}
                 )

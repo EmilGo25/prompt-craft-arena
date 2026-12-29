@@ -3,16 +3,21 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .config import get_settings
 from .realtime import protocol as p
 from .realtime.connection import WebSocketConnection
 from .rooms.manager import RoomManager
+
+# The built web client; present in the container image, optional in development.
+WEB_DIST = Path(__file__).resolve().parent.parent / "web" / "dist"
 
 
 class CreateRoomRequest(BaseModel):
@@ -42,6 +47,10 @@ def create_app(manager: RoomManager | None = None) -> FastAPI:
         allow_headers=["*"],
     )
     app.state.manager = manager or RoomManager(settings)
+
+    @app.get("/api/health")
+    async def api_health() -> dict:
+        return {"ok": True}
 
     @app.get("/health")
     async def health() -> dict:
@@ -124,6 +133,15 @@ def create_app(manager: RoomManager | None = None) -> FastAPI:
             pass
         finally:
             await room.disconnect(player_id)
+
+    if WEB_DIST.is_dir():
+
+        @app.get("/")
+        async def index() -> FileResponse:
+            return FileResponse(WEB_DIST / "index.html")
+
+        for folder in ("assets", "brand"):
+            app.mount(f"/{folder}", StaticFiles(directory=WEB_DIST / folder), name=folder)
 
     return app
 

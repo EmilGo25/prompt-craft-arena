@@ -17,6 +17,8 @@ import os
 import tempfile
 from dataclasses import dataclass
 
+from .error_log import log_error
+
 
 @dataclass
 class LeaderboardEntry:
@@ -37,7 +39,11 @@ class LeaderboardStore:
         try:
             with open(self._path, encoding="utf-8") as f:
                 self._players = json.load(f).get("players", {})
-        except (FileNotFoundError, json.JSONDecodeError):
+        except FileNotFoundError:
+            self._players = {}
+        except json.JSONDecodeError as exc:
+            # The next save overwrites the unreadable file.
+            log_error(exc, "leaderboard file is corrupt, starting empty", level="fatal")
             self._players = {}
 
     def _save(self) -> None:
